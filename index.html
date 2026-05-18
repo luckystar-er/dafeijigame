@@ -1,0 +1,1261 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>打飞机大战</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            min-height: 100dvh;
+            background: #1a1a2e;
+            font-family: 'Courier New', monospace;
+            touch-action: none;
+            overflow: hidden;
+        }
+        #game-container {
+            position: relative;
+            border: 3px solid #0ff;
+            box-shadow: 0 0 20px #0ff;
+            width: min(100vw, 400px);
+            height: min(100vh, 600px);
+            max-width: 400px;
+            max-height: 600px;
+        }
+        canvas { display: block; background: linear-gradient(to bottom, #0a0a1a 0%, #1a1a3e 100%); width: 100%; height: 100%; }
+        #ui {
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            color: #0ff;
+            font-size: 16px;
+            text-shadow: 0 0 10px #0ff;
+        }
+        #hp-bar {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            width: 100px;
+            height: 16px;
+            border: 2px solid #f0f;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        #hp-fill {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, #f0f, #0ff);
+            transition: width 0.1s;
+        }
+        #hp-text {
+            position: absolute;
+            top: 8px;
+            right: 115px;
+            color: #f0f;
+            font-size: 12px;
+            text-shadow: 0 0 10px #f0f;
+        }
+        #skills {
+            position: absolute;
+            bottom: 12px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 6px;
+            z-index: 10;
+        }
+        .skill {
+            background: rgba(0,0,0,0.7);
+            border: 1px solid #0ff;
+            border-radius: 6px;
+            padding: 4px 8px;
+            color: #fff;
+            font-size: 11px;
+            text-align: center;
+            cursor: pointer;
+            user-select: none;
+            -webkit-user-select: none;
+            min-width: 52px;
+            transition: background 0.1s;
+        }
+        .skill:active {
+            background: rgba(0,255,255,0.3);
+        }
+        .skill .key {
+            background: #0ff;
+            color: #000;
+            padding: 1px 4px;
+            border-radius: 2px;
+            font-weight: bold;
+        }
+        .skill small {
+            font-size: 8px;
+            opacity: 0.8;
+        }
+        #game-over {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #f00;
+            font-size: 36px;
+            text-shadow: 0 0 30px #f00;
+            display: none;
+            text-align: center;
+        }
+        #game-over span { display: block; font-size: 20px; color: #fff; margin-top: 15px; }
+        #final-multiplier { color: #fff; font-size: 20px; }
+        #final-total { color: #ff0; font-size: 28px; font-weight: bold; display: block; margin-top: 10px; }
+        #start-screen {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #0ff;
+            font-size: 28px;
+            text-align: center;
+            text-shadow: 0 0 20px #0ff;
+            cursor: pointer;
+        }
+        #start-screen p { font-size: 14px; margin-top: 15px; color: #fff; }
+        /* 移动端虚拟摇杆 - 左下角 */
+        #joystick-area {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            background: rgba(0,255,255,0.1);
+            border: 3px solid rgba(0,255,255,0.4);
+            display: none;
+            z-index: 10;
+            box-shadow: 0 0 20px rgba(0,255,255,0.2);
+        }
+        #joystick-knob {
+            position: absolute;
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 30% 30%, rgba(0,255,255,0.6), rgba(0,200,200,0.4));
+            border: 3px solid rgba(0,255,255,0.8);
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 0 15px rgba(0,255,255,0.5);
+        }
+        @media (hover: none) and (pointer: coarse) {
+            #joystick-area { display: block; }
+            #skills { 
+                right: 15px;
+                left: auto;
+                bottom: 15px;
+                transform: none;
+                display: grid;
+                grid-template-columns: repeat(2, 1fr);
+                gap: 4px;
+            }
+            .skill { 
+                padding: 3px 6px; 
+                min-width: 44px; 
+                font-size: 10px;
+                border-radius: 4px;
+            }
+            .skill .key {
+                padding: 1px 3px;
+                font-size: 9px;
+            }
+            .skill small { font-size: 7px; }
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <canvas id="game"></canvas>
+        <div id="ui">得分: <span id="score">0</span> <span id="multiplier" style="color:#ff0;font-size:12px;"></span></div>
+        <div id="hp-text">血量</div>
+        <div id="hp-bar"><div id="hp-fill"></div></div>
+        <div id="joystick-area"><div id="joystick-knob"></div></div>
+        <div id="skills">
+            <div class="skill" data-skill="1"><span class="key">1</span> <span id="cd1">OK</span><br><small>清屏</small></div>
+            <div class="skill" data-skill="2"><span class="key">2</span> <span id="cd2">OK</span><br><small>分叉5s</small></div>
+            <div class="skill" data-skill="3"><span class="key">3</span> <span id="cd3">OK</span><br><small>血包</small></div>
+            <div class="skill" data-skill="4"><span class="key">4</span> <span id="cd4">OK</span><br><small>护盾4s</small></div>
+        </div>
+        <div id="start-screen">
+            打飞机大战
+            <p style="font-size:12px;margin-top:10px;">← → ↑ ↓ 移动 | 1-4技能 O自爆 | 拾取发光球获得额外技能</p>
+            <p style="margin-top:8px;">空格/点击开始</p>
+        </div>
+        <div id="game-over">游戏结束<span id="final-score"></span><br><small id="final-multiplier"></small><span id="final-total"></span></div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('game');
+        const ctx = canvas.getContext('2d');
+        canvas.width = 400;
+        canvas.height = 600;
+
+        const container = document.getElementById('game-container');
+        const scoreEl = document.getElementById('score');
+        const multiplierEl = document.getElementById('multiplier');
+        const hpFill = document.getElementById('hp-fill');
+        const gameOverEl = document.getElementById('game-over');
+        const finalScoreEl = document.getElementById('final-score');
+        const finalMultiplierEl = document.getElementById('final-multiplier');
+        const finalTotalEl = document.getElementById('final-total');
+        const startScreen = document.getElementById('start-screen');
+        const joystickArea = document.getElementById('joystick-area');
+        const joystickKnob = document.getElementById('joystick-knob');
+
+        let gameRunning = false;
+        let score = 0;
+        let killCount = 0; // 击杀数
+        let playerHP = 100;
+        let lastTime = 0;
+        let scoreTimer = 0;
+        let spawnTimer = 0;
+
+        // 道具CD
+        const skillCD = { 1: 0, 2: 0, 3: 0, 4: 0 };
+        const skillMaxCD = { 1: 25, 2: 20, 3: 25, 4: 30 };
+        let skill2Active = false;
+        let skill2Timer = 0;
+        let skill2Triple = false;
+        let healPacks = [];
+        let dropTimer = 15 + Math.random() * 10; // 15-25秒掉落
+        let skillDropTimer = 25 + Math.random() * 10; // 25-35秒掉落
+        let skillOrbs = []; // 技能小球
+        let rapidFire = false; // 攻速加倍
+        let rapidFireTimer = 0;
+        let reflectActive = false; // 子弹反弹
+        let reflectTimer = 0;
+        let arcBullets = []; // 弧形子弹
+        let arcBulletsTimer = 0;
+        let arcBulletsShootTimer = 0;
+        let orbNotice = null; // 技能说明
+        let firstDrop = true; // 首次掉落
+        let firstDropTimer = 1; // 首次掉落计时：1秒后
+        let damageMultiplier = 1;
+        let skill4Active = false;
+        let skill4Timer = 0;
+
+        // 特效
+        let effects = [];
+        let skillNotice = null;
+        let diffNotice = null;
+        let currentDiffTier = 0;
+
+        // 虚拟摇杆
+        let joystickActive = false;
+        let joystickDX = 0;
+        let joystickDY = 0;
+
+        // 玩家 - 攻击速度1.2倍, 移动速度60%
+        const player = {
+            x: 200,
+            y: 480,
+            width: 40,
+            height: 50,
+            speed: 3.6,
+            shootCooldown: 0,
+            invincible: 0,
+            baseShootRate: 8 / 1.2
+        };
+
+        // 子弹数组
+        let playerBullets = [];
+        let enemyBullets = [];
+        let enemies = [];
+
+        // ===== 键盘 =====
+        const keys = {};
+        document.addEventListener('keydown', e => {
+            keys[e.code] = true;
+            if (e.code === 'Space' && !gameRunning) startGame();
+            if (e.code === 'KeyR') startGame();
+            if (gameRunning) {
+                if (e.code === 'Digit1') useSkill(1);
+                if (e.code === 'Digit2') useSkill(2);
+                if (e.code === 'Digit3') useSkill(3);
+                if (e.code === 'Digit4') useSkill(4);
+                if (e.code === 'KeyO') selfDestruct();
+            }
+        });
+        document.addEventListener('keyup', e => { keys[e.code] = false; });
+
+        // ===== 技能按钮点击 =====
+        document.querySelectorAll('.skill').forEach(el => {
+            el.addEventListener('click', e => {
+                e.stopPropagation();
+                const id = parseInt(el.dataset.skill);
+                if (gameRunning) useSkill(id);
+            });
+            el.addEventListener('touchstart', e => {
+                e.stopPropagation();
+                const id = parseInt(el.dataset.skill);
+                if (gameRunning) useSkill(id);
+            }, { passive: true });
+        });
+
+        // ===== 开始界面点击 =====
+        startScreen.addEventListener('click', () => { if (!gameRunning) startGame(); });
+        startScreen.addEventListener('touchstart', () => { if (!gameRunning) startGame(); }, { passive: true });
+        gameOverEl.addEventListener('click', () => { if (!gameRunning) startGame(); });
+
+        // ===== 虚拟摇杆 =====
+        function handleJoystickMove(clientX, clientY) {
+            const rect = joystickArea.getBoundingClientRect();
+            const cx = rect.left + rect.width / 2;
+            const cy = rect.top + rect.height / 2;
+            let dx = clientX - cx;
+            let dy = clientY - cy;
+            const maxR = rect.width / 2 - 18;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            if (dist > maxR) {
+                dx = dx / dist * maxR;
+                dy = dy / dist * maxR;
+            }
+            joystickKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+            joystickDX = dx / maxR;
+            joystickDY = dy / maxR;
+        }
+
+        function resetJoystick() {
+            joystickActive = false;
+            joystickDX = 0;
+            joystickDY = 0;
+            joystickKnob.style.transform = 'translate(-50%, -50%)';
+        }
+
+        joystickArea.addEventListener('touchstart', e => {
+            e.stopPropagation();
+            joystickActive = true;
+            const t = e.touches[0];
+            handleJoystickMove(t.clientX, t.clientY);
+        }, { passive: true });
+
+        joystickArea.addEventListener('touchmove', e => {
+            e.stopPropagation();
+            if (!joystickActive) return;
+            const t = e.touches[0];
+            handleJoystickMove(t.clientX, t.clientY);
+        }, { passive: true });
+
+        joystickArea.addEventListener('touchend', e => { e.stopPropagation(); resetJoystick(); }, { passive: true });
+        joystickArea.addEventListener('touchcancel', e => { e.stopPropagation(); resetJoystick(); }, { passive: true });
+
+        // ===== 技能逻辑 =====
+        function useSkill(id) {
+            if (skillCD[id] > 0) return;
+            const skillNames = { 1: '清屏', 2: '子弹分叉', 3: '回血补给', 4: '无敌护盾' };
+            if (id === 1) {
+                // 全屏清除 - 清所有敌机和子弹
+                enemyBullets = [];
+                enemies = [];
+                effects.push({ type: 'shockwave', x: player.x, y: player.y, radius: 0, maxRadius: 300, life: 0.6 });
+                effects.push({ type: 'flash', life: 0.15 });
+                skillCD[1] = skillMaxCD[1];
+            } else if (id === 2) {
+                // 子弹分叉三发
+                skill2Active = true;
+                skill2Timer = 5;
+                skill2Triple = true;
+                effects.push({ type: 'powerup', x: player.x, y: player.y, life: 0.5 });
+                skillCD[2] = skillMaxCD[2];
+            } else if (id === 3) {
+                // 生成一排血包
+                const spacing = 340 / 5;
+                for (let i = 0; i < 5; i++) {
+                    healPacks.push({ x: 30 + spacing * i + spacing / 2, y: -20, speed: 1.2 });
+                }
+                skillCD[3] = skillMaxCD[3];
+            } else if (id === 4) {
+                skill4Active = true;
+                skill4Timer = 4;
+                player.invincible = 4;
+                skillCD[4] = skillMaxCD[4];
+            }
+            skillNotice = { text: skillNames[id], life: 1.2 };
+        }
+
+        // ===== 自爆机制 =====
+        let selfDestructCooldown = 0;
+        let selfDestructMode = false;
+        let fallingMode = false; // 飞机跌落状态
+        let fallingTimer = 0;
+        function selfDestruct() {
+            if (selfDestructCooldown > 0) return;
+            selfDestructMode = true;
+            playerHP = 0; // 血条清零
+            player.invincible = 10;
+            // 清除所有敌机和敌方子弹
+            enemies = [];
+            enemyBullets = [];
+            // 特效
+            effects.push({ type: 'shockwave', x: player.x, y: player.y, radius: 0, maxRadius: 350, life: 0.5 });
+            effects.push({ type: 'flash', life: 0.3 });
+            skillNotice = { text: '自爆！', life: 0.6 };
+            selfDestructCooldown = 15;
+        }
+
+        function startGame() {
+            score = 0;
+            playerHP = 100;
+            player.x = 200;
+            player.y = 480;
+            playerBullets = [];
+            enemyBullets = [];
+            enemies = [];
+            skillCD[1] = 0; skillCD[2] = 0; skillCD[3] = 0; skillCD[4] = 0;
+            skill2Active = false;
+            skill2Triple = false;
+            skill4Active = false;
+            healPacks = [];
+            dropTimer = 15 + Math.random() * 10;
+            skillDropTimer = 15 + Math.random() * 5;
+            skillOrbs = [];
+            rapidFire = false;
+            reflectActive = false;
+            arcBullets = [];
+            arcBulletsTimer = 0;
+            arcBulletsShootTimer = 0;
+            orbNotice = null;
+            firstDrop = true;
+            firstDropTimer = 1;
+            damageMultiplier = 1;
+            killCount = 0;
+            selfDestructCooldown = 0;
+            selfDestructMode = false;
+            fallingMode = false;
+            fallingTimer = 0;
+            effects = [];
+            currentDiffTier = 0;
+            for (let k in keys) keys[k] = false;
+            gameOverEl.style.display = 'none';
+            startScreen.style.display = 'none';
+            lastTime = performance.now();
+            if (!gameRunning) {
+                gameRunning = true;
+                requestAnimationFrame(gameLoop);
+            }
+        }
+
+        function gameOver() {
+            gameRunning = false;
+            fallingMode = false;
+            // 计算最终得分（包含系数）
+            const diffBonus = Math.floor(score / 300) * 0.1;
+            const killBonus = Math.floor(killCount / 5) * 0.03;
+            const multiplier = 1 + diffBonus + killBonus;
+            // 估算总得分（时间得分 + 击杀得分）
+            const estimatedTotal = Math.floor(score * multiplier * 1.1);
+            gameOverEl.style.display = 'block';
+            finalScoreEl.textContent = '最终得分: ' + score;
+            finalMultiplierEl.textContent = killCount + '击杀 x' + multiplier.toFixed(2);
+            finalTotalEl.textContent = '总得分：' + estimatedTotal;
+        }
+
+        function getBulletSpeed() {
+            if (score < 100) return 1.8;
+            else if (score < 150) return 1.8 + ((score - 100) / 50) * 0.45;
+            else if (score < 200) return 2.25;
+            else if (score < 500) return 2.25 + ((score - 200) / 300) * 0.75;
+            else if (score < 800) return 3 + ((score - 500) / 300) * 1.5;
+            else if (score < 1000) return 4.5 + ((score - 800) / 200) * 0.75;
+            else return 5.25;
+        }
+
+        function spawnEnemy() {
+            const bs = getBulletSpeed();
+            // 1300分后飞机下落速度增加
+            const speedBoost = score >= 1300 ? 1.2 : 1;
+            const fallSpeed = (bs * 0.3 + 0.1 + Math.random() * 0.2) * 0.8; // 速度降低到80%
+            // 1550分后敌机血量增加
+            const hpBoost = score >= 1550 ? 1.5 : 1;
+            enemies.push({
+                x: 30 + Math.random() * 340,
+                y: -40,
+                width: 50,
+                height: 40,
+                hp: 100 * hpBoost,
+                maxHp: 100 * hpBoost,
+                shootCooldown: Math.random() * 30,
+                speed: fallSpeed + 0.1 + Math.random() * 0.2
+            });
+        }
+
+        function update(dt) {
+            // 难度倍率
+            let speedBoost = 1;
+            let spawnBoost = 1;
+            let bulletBoost = 1;
+            let hpBoost = 1;
+            if (score >= 1300) {
+                speedBoost = 1.2;
+                spawnBoost = 1.2;
+                bulletBoost = 1.2;
+            }
+            if (score >= 1550) {
+                hpBoost = 1.5;
+                bulletBoost = 1.5;
+            }
+            if (score >= 2000) {
+                spawnBoost = 1.5;
+            }
+            if (score >= 2500) {
+                damageMultiplier = 2;
+            }
+
+            // 玩家移动 - 键盘
+            if (keys['ArrowLeft'] || keys['KeyA']) player.x -= player.speed;
+            if (keys['ArrowRight'] || keys['KeyD']) player.x += player.speed;
+            if (keys['ArrowUp'] || keys['KeyW']) player.y -= player.speed;
+            if (keys['ArrowDown'] || keys['KeyS']) player.y += player.speed;
+
+            // 玩家移动 - 虚拟摇杆
+            if (joystickActive) {
+                player.x += joystickDX * player.speed;
+                player.y += joystickDY * player.speed;
+            }
+
+            player.x = Math.max(20, Math.min(380, player.x));
+            player.y = Math.max(390, Math.min(570, player.y));
+
+            // 玩家射击
+            if (player.shootCooldown <= 0) {
+                const baseSpeed = 10 * bulletBoost;
+                if (skill2Triple) {
+                    // 分叉三发 - 三个竖直弹道
+                    const spacing = 15;
+                    playerBullets.push({ x: player.x - spacing, y: player.y - 25, speed: baseSpeed, dx: 0 });
+                    playerBullets.push({ x: player.x, y: player.y - 25, speed: baseSpeed, dx: 0 });
+                    playerBullets.push({ x: player.x + spacing, y: player.y - 25, speed: baseSpeed, dx: 0 });
+                } else {
+                    playerBullets.push({ x: player.x, y: player.y - 25, speed: baseSpeed, dx: 0 });
+                }
+                player.shootCooldown = rapidFire ? player.baseShootRate / 2 : player.baseShootRate;
+            }
+            player.shootCooldown -= dt * 60;
+            if (player.invincible > 0) player.invincible -= dt;
+
+            // 技能2计时
+            if (skill2Active) {
+                skill2Timer -= dt;
+                if (skill2Timer <= 0) {
+                    skill2Active = false;
+                    skill2Triple = false;
+                }
+            }
+
+            // 技能4计时
+            if (skill4Active) {
+                skill4Timer -= dt;
+                player.invincible = skill4Timer;
+                if (skill4Timer <= 0) {
+                    skill4Active = false;
+                    player.invincible = 0;
+                }
+            }
+
+            // 道具CD减少
+            for (let i = 1; i <= 4; i++) {
+                if (skillCD[i] > 0) skillCD[i] -= dt;
+            }
+            // 自爆冷却
+            if (selfDestructCooldown > 0) selfDestructCooldown -= dt;
+
+            // 更新特效
+            effects = effects.filter(e => {
+                e.life -= dt;
+                if (e.type === 'shockwave') {
+                    e.radius = e.maxRadius * (1 - e.life / 0.6);
+                }
+                return e.life > 0;
+            });
+
+            // 技能通知
+            if (skillNotice) {
+                skillNotice.life -= dt;
+                if (skillNotice.life <= 0) skillNotice = null;
+            }
+
+            // 随机掉落血包
+            dropTimer -= dt;
+            if (dropTimer <= 0) {
+                healPacks.push({ x: 30 + Math.random() * 340, y: -20, speed: 1.2 });
+                dropTimer = 15 + Math.random() * 10;
+            }
+
+            // 血包
+            healPacks = healPacks.filter(hp => {
+                hp.y += hp.speed;
+                if (Math.abs(hp.x - player.x) < 25 && Math.abs(hp.y - player.y) < 25) {
+                    playerHP = Math.min(100, playerHP + 20);
+                    return false;
+                }
+                return hp.y <= 620;
+            });
+
+            // 技能小球掉落：每次随机掉落一个，CD固定15-20秒
+            skillDropTimer -= dt;
+            if (skillDropTimer <= 0) {
+                const types = ['rapid', 'reflect', 'arc'];
+                const type = types[Math.floor(Math.random() * types.length)];
+                skillOrbs.push({ x: 30 + Math.random() * 340, y: -20, speed: 1.05, type: type });
+                skillDropTimer = 15 + Math.random() * 5;
+            }
+            // 首次掉落：三个球同时落下，不参与CD
+            if (firstDrop) {
+                firstDropTimer -= dt;
+                if (firstDropTimer <= 0) {
+                    skillOrbs.push({ x: 80, y: -20, speed: 1.05, type: 'rapid' });
+                    skillOrbs.push({ x: 200, y: -20, speed: 1.05, type: 'reflect' });
+                    skillOrbs.push({ x: 320, y: -20, speed: 1.05, type: 'arc' });
+                    firstDrop = false;
+                }
+            }
+
+            // 技能小球
+            skillOrbs = skillOrbs.filter(orb => {
+                orb.y += orb.speed;
+                if (Math.abs(orb.x - player.x) < 25 && Math.abs(orb.y - player.y) < 25) {
+                    // 触发技能
+                    if (orb.type === 'rapid') {
+                        rapidFire = true;
+                        rapidFireTimer = 3;
+                        orbNotice = { text: '攻速加倍！', color: '#ff0', life: 2 };
+                    } else if (orb.type === 'reflect') {
+                        reflectActive = true;
+                        reflectTimer = 4;
+                        // 反弹所有敌方子弹：速度变为0.2倍，伤害翻倍
+                        enemyBullets.forEach(b => {
+                            b.speed = -Math.abs(b.speed) * 0.2;
+                            b.reflected = true; // 标记为反弹子弹
+                        });
+                        orbNotice = { text: '子弹反弹！', color: '#0ff', life: 2 };
+                    } else if (orb.type === 'arc') {
+                        arcBulletsTimer = 2;
+                        orbNotice = { text: '弧形弹幕！', color: '#f0f', life: 2 };
+                    }
+                    return false;
+                }
+                return orb.y <= 620;
+            });
+
+            // 攻速加倍计时
+            if (rapidFire) {
+                rapidFireTimer -= dt;
+                if (rapidFireTimer <= 0) rapidFire = false;
+            }
+
+            // 子弹反弹计时
+            if (reflectActive) {
+                reflectTimer -= dt;
+                if (reflectTimer <= 0) reflectActive = false;
+            }
+
+            // 弧形弹幕 - 每0.267秒分叉发射5个弹道（向上60度散射）
+            if (arcBulletsTimer > 0) {
+                arcBulletsTimer -= dt;
+                arcBulletsShootTimer -= dt;
+                if (arcBulletsShootTimer <= 0) {
+                    arcBulletsShootTimer = 0.267;
+                    for (let i = 0; i < 5; i++) {
+                        const angle = -Math.PI * (120/180) + i * (Math.PI * (60/180)) / 4; // -120°到-60°，向上60度散射
+                        arcBullets.push({
+                            x: player.x,
+                            y: player.y - 30,
+                            vx: Math.cos(angle) * 5,
+                            vy: Math.sin(angle) * 5,
+                            life: 2
+                        });
+                    }
+                }
+                if (arcBulletsTimer <= 0) arcBulletsShootTimer = 0;
+            }
+
+            // 弧形子弹
+            arcBullets = arcBullets.filter(ab => {
+                ab.x += ab.vx;
+                ab.y += ab.vy;
+                ab.life -= dt;
+                // 击中敌机
+                enemies.forEach(e => {
+                    if (Math.abs(ab.x - e.x) < 25 && Math.abs(ab.y - e.y) < 25) {
+                        e.hp -= 33.33;
+                        ab.life = 0;
+                    }
+                });
+                return ab.life > 0 && ab.x > 0 && ab.x < 400 && ab.y > -10 && ab.y < 610;
+            });
+
+            // 技能说明
+            if (orbNotice) {
+                orbNotice.life -= dt;
+                if (orbNotice.life <= 0) orbNotice = null;
+            }
+
+            // 更新玩家子弹
+            playerBullets = playerBullets.filter(b => {
+                b.y -= b.speed;
+                b.x += b.dx || 0;
+                return b.y > -10 && b.x > 0 && b.x < 400;
+            });
+
+            // 生成敌机
+            spawnTimer += dt;
+            const spawnInterval = 1.5 / spawnBoost;
+            if (spawnTimer > spawnInterval) {
+                spawnEnemy();
+                spawnTimer = 0;
+            }
+
+            // 更新敌机
+            enemies = enemies.filter(e => {
+                e.y += e.speed;
+
+                e.shootCooldown -= dt * 60;
+                if (e.shootCooldown <= 0) {
+                    let bulletSpeed = getBulletSpeed();
+                    enemyBullets.push({ x: e.x, y: e.y + 20, speed: bulletSpeed + Math.random() * 2 });
+                    let shootCD;
+                    if (score < 100) {
+                        shootCD = 120;
+                    } else if (score < 150) {
+                        const t = (score - 100) / 50;
+                        shootCD = 120 - t * (120 - 80);
+                    } else if (score < 200) {
+                        shootCD = 80;
+                    } else if (score < 500) {
+                        const t = (score - 200) / 300;
+                        shootCD = 70 - t * (70 - 50);
+                    } else if (score < 800) {
+                        const t = (score - 500) / 300;
+                        shootCD = 50 - t * (50 - 40);
+                    } else {
+                        shootCD = 40;
+                    }
+                    e.shootCooldown = shootCD + Math.random() * 10;
+                }
+
+                playerBullets = playerBullets.filter(b => {
+                    if (Math.abs(b.x - e.x) < 25 && Math.abs(b.y - e.y) < 25) {
+                        e.hp -= 33.33;
+                        return false;
+                    }
+                    return true;
+                });
+
+                if (e.hp <= 0) {
+                    killCount++;
+                    // 得分系数 = 1 + 难度加成(每300分+0.1) + 击杀加成(每5杀+0.03)
+                    const diffBonus = Math.floor(score / 300) * 0.1;
+                    const killBonus = Math.floor(killCount / 5) * 0.03;
+                    const multiplier = 1 + diffBonus + killBonus;
+                    score += Math.floor(10 * multiplier);
+                    return false;
+                }
+
+                if (player.invincible <= 0 && 
+                    Math.abs(player.x - e.x) < 30 && 
+                    Math.abs(player.y - e.y) < 40) {
+                    playerHP -= 50;
+                    player.invincible = 2;
+                }
+
+                return e.y < 650;
+            });
+
+            // 更新敌机子弹
+            enemyBullets = enemyBullets.filter(b => {
+                b.y += b.speed;
+                // 普通子弹（向下）- 伤害玩家
+                if (b.speed > 0 && player.invincible <= 0 &&
+                    Math.abs(b.x - player.x) < 15 &&
+                    Math.abs(b.y - player.y) < 20) {
+                    // 敌方子弹伤害：15，800分后30，2500分后60
+                    let bulletDamage = 15;
+                    if (score >= 2500) bulletDamage = 60;
+                    else if (score >= 800) bulletDamage = 30;
+                    playerHP -= bulletDamage;
+                    player.invincible = 2;
+                    return false;
+                }
+                // 反弹子弹（向上）- 伤害敌机
+                if (b.speed < 0) {
+                    enemies.forEach(e => {
+                        if (Math.abs(b.x - e.x) < 25 && Math.abs(b.y - e.y) < 25) {
+                            const damage = b.reflected ? 66.66 : 33.33; // 反弹子弹伤害翻倍
+                            e.hp -= damage;
+                            b.y = -100; // 标记为已处理
+                        }
+                    });
+                    if (b.y < -50) return false; // 出界移除
+                    if (b.y > 610) return false; // 反弹后落到底也移除
+                }
+                return true;
+            });
+
+            // 时间得分
+            scoreTimer += dt;
+            if (scoreTimer >= 1) {
+                score += 1;
+                scoreTimer = 0;
+            }
+
+            // 更新UI
+            scoreEl.textContent = score;
+            // 得分系数显示
+            const diffBonus = Math.floor(score / 300) * 0.1;
+            const killBonus = Math.floor(killCount / 5) * 0.03;
+            const multiplier = 1 + diffBonus + killBonus;
+            multiplierEl.textContent = 'x' + multiplier.toFixed(2);
+            hpFill.style.width = playerHP + '%';
+            // 跌落模式：血量清零时触发（普通死亡和自爆）
+            if (playerHP <= 0 && !fallingMode) {
+                fallingMode = true;
+                fallingTimer = 0;
+            }
+            if (fallingMode) {
+                fallingTimer += dt;
+                player.y += 2; // 缓慢下跌
+                // 添加大量烟雾粒子
+                if (Math.random() < 0.5) {
+                    effects.push({
+                        type: 'smoke',
+                        x: player.x + (Math.random() - 0.5) * 30,
+                        y: player.y - 15,
+                        life: 1.2
+                    });
+                }
+                // 添加火焰粒子
+                if (Math.random() < 0.3) {
+                    effects.push({
+                        type: 'fire',
+                        x: player.x + (Math.random() - 0.5) * 20,
+                        y: player.y + 10,
+                        life: 0.5
+                    });
+                }
+                if (fallingTimer >= 2) {
+                    gameOver();
+                }
+            } else {
+                // 非坠毁状态下检查游戏结束
+                if (playerHP <= 0) gameOver();
+            }
+
+
+            // 伤害倍率变化（由难度系统统一控制）
+
+            // 难度阶梯通知
+            const diffTiers = [
+                { threshold: 100, text: '难度提升 · 敌方射速增加' },
+                { threshold: 150, text: '难度提升 · 敌方射速持续增加' },
+                { threshold: 200, text: '难度提升 · 敌方射速恢复' },
+                { threshold: 500, text: '难度提升 · 敌方射速再次提升' },
+                { threshold: 800, text: '危险！伤害翻倍' },
+                { threshold: 1000, text: '难度提升 · 敌方射速最大化' },
+                { threshold: 1300, text: '极速阶段！落速、射速、弹速+20%' },
+                { threshold: 1550, text: '究极阶段！敌机血量+50%，弹速+50%' },
+                { threshold: 2000, text: '炼狱阶段！敌机生成+50%' },
+                { threshold: 2500, text: '绝望阶段！敌方伤害翻倍' }
+            ];
+            let newTier = 0;
+            for (let i = 0; i < diffTiers.length; i++) {
+                if (score >= diffTiers[i].threshold) newTier = i + 1;
+            }
+            if (newTier > currentDiffTier) {
+                currentDiffTier = newTier;
+                diffNotice = { text: diffTiers[newTier - 1].text, life: 2 };
+            }
+
+            if (diffNotice) {
+                diffNotice.life -= dt;
+                if (diffNotice.life <= 0) diffNotice = null;
+            }
+
+            // 更新道具CD显示
+            for (let i = 1; i <= 4; i++) {
+                const cdEl = document.getElementById('cd' + i);
+                const remain = Math.max(0, skillCD[i]);
+                let label = remain > 0 ? Math.ceil(remain) + 's' : 'OK';
+                if (i === 2 && skill2Active) label = 'ON!';
+                if (i === 4 && skill4Active) label = 'ON!';
+                cdEl.textContent = label;
+                cdEl.style.color = remain > 0 ? '#888' : '#0f0';
+            }
+
+            if (playerHP <= 0 && !fallingMode) gameOver();
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, 400, 600);
+
+            // 绘制玩家飞机
+            ctx.save();
+            if (player.invincible > 0 && !skill4Active && Math.floor(player.invincible * 10) % 2) {
+                ctx.globalAlpha = 0.5;
+            }
+            const px = player.x, py = player.y;
+            // 机翼
+            ctx.fillStyle = '#2a8a2a';
+            ctx.beginPath();
+            ctx.moveTo(px - 5, py + 5);
+            ctx.lineTo(px - 28, py + 20);
+            ctx.lineTo(px - 24, py + 14);
+            ctx.lineTo(px - 5, py + 2);
+            ctx.closePath();
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(px + 5, py + 5);
+            ctx.lineTo(px + 28, py + 20);
+            ctx.lineTo(px + 24, py + 14);
+            ctx.lineTo(px + 5, py + 2);
+            ctx.closePath();
+            ctx.fill();
+            // 主机身
+            const bodyGrad = ctx.createLinearGradient(px - 10, py - 28, px + 10, py + 22);
+            bodyGrad.addColorStop(0, '#4ae04a');
+            bodyGrad.addColorStop(0.5, '#1faa1f');
+            bodyGrad.addColorStop(1, '#0d7a0d');
+            ctx.fillStyle = bodyGrad;
+            ctx.beginPath();
+            ctx.moveTo(px, py - 28);
+            ctx.quadraticCurveTo(px + 12, py - 10, px + 10, py + 22);
+            ctx.lineTo(px, py + 16);
+            ctx.lineTo(px - 10, py + 22);
+            ctx.quadraticCurveTo(px - 12, py - 10, px, py - 28);
+            ctx.closePath();
+            ctx.fill();
+            // 座舱
+            const cockpitGrad = ctx.createRadialGradient(px, py - 8, 2, px, py - 8, 8);
+            cockpitGrad.addColorStop(0, '#a0f0ff');
+            cockpitGrad.addColorStop(1, '#2080a0');
+            ctx.fillStyle = cockpitGrad;
+            ctx.beginPath();
+            ctx.ellipse(px, py - 8, 4, 8, 0, 0, Math.PI * 2);
+            ctx.fill();
+            // 翼尖灯
+            ctx.fillStyle = '#ff0';
+            ctx.beginPath(); ctx.arc(px - 27, py + 18, 2, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(px + 27, py + 18, 2, 0, Math.PI * 2); ctx.fill();
+            // 尾焰
+            if (skill2Active) {
+                const fGrad = ctx.createLinearGradient(px, py + 22, px, py + 50);
+                fGrad.addColorStop(0, '#ff8800');
+                fGrad.addColorStop(0.5, '#ffcc00');
+                fGrad.addColorStop(1, 'rgba(255,100,0,0)');
+                ctx.fillStyle = fGrad;
+                ctx.beginPath();
+                ctx.moveTo(px - 14, py + 22);
+                ctx.quadraticCurveTo(px - 8, py + 38, px, py + 50 + Math.random() * 15);
+                ctx.quadraticCurveTo(px + 8, py + 38, px + 14, py + 22);
+                ctx.fill();
+            }
+            const fGrad2 = ctx.createLinearGradient(px, py + 22, px, py + 40);
+            fGrad2.addColorStop(0, '#ffffff');
+            fGrad2.addColorStop(0.3, '#00ccff');
+            fGrad2.addColorStop(1, 'rgba(0,100,255,0)');
+            ctx.fillStyle = fGrad2;
+            ctx.beginPath();
+            ctx.moveTo(px - 8, py + 22);
+            ctx.quadraticCurveTo(px - 4, py + 32, px, py + 40 + Math.random() * 10);
+            ctx.quadraticCurveTo(px + 4, py + 32, px + 8, py + 22);
+            ctx.fill();
+            ctx.restore();
+
+            // 技能4护盾特效
+            if (skill4Active) {
+                ctx.save();
+                const t = performance.now() / 200;
+                ctx.strokeStyle = `rgba(0, 200, 255, ${0.6 + Math.sin(t) * 0.3})`;
+                ctx.lineWidth = 3;
+                ctx.beginPath(); ctx.arc(player.x, player.y, 35, 0, Math.PI * 2); ctx.stroke();
+                for (let i = 0; i < 6; i++) {
+                    const angle = t + i * Math.PI / 3;
+                    const ppx = player.x + Math.cos(angle) * 35;
+                    const ppy = player.y + Math.sin(angle) * 35;
+                    ctx.fillStyle = '#0ff';
+                    ctx.beginPath(); ctx.arc(ppx, ppy, 3, 0, Math.PI * 2); ctx.fill();
+                }
+                ctx.fillStyle = `rgba(0, 150, 255, ${0.1 + Math.sin(t * 2) * 0.05})`;
+                ctx.beginPath(); ctx.arc(player.x, player.y, 33, 0, Math.PI * 2); ctx.fill();
+                ctx.restore();
+            }
+
+            // 攻速加倍特效
+            if (rapidFire) {
+                ctx.save();
+                const t = performance.now() / 100;
+                ctx.strokeStyle = `rgba(255, 255, 0, ${0.3 + Math.sin(t) * 0.2})`;
+                ctx.lineWidth = 2;
+                ctx.setLineDash([5, 5]);
+                ctx.beginPath(); ctx.arc(player.x, player.y, 40, 0, Math.PI * 2); ctx.stroke();
+                ctx.restore();
+            }
+
+            // 子弹反弹特效
+            if (reflectActive) {
+                ctx.save();
+                const t = performance.now() / 150;
+                ctx.strokeStyle = `rgba(0, 255, 255, ${0.5 + Math.sin(t) * 0.3})`;
+                ctx.lineWidth = 3;
+                ctx.beginPath(); ctx.arc(player.x, player.y, 38, 0, Math.PI * 2); ctx.stroke();
+                // 反射箭头
+                for (let i = 0; i < 4; i++) {
+                    const angle = t * 2 + i * Math.PI / 2;
+                    ctx.fillStyle = `rgba(0, 255, 255, ${0.6})`;
+                    ctx.beginPath();
+                    ctx.moveTo(player.x + Math.cos(angle) * 42, player.y + Math.sin(angle) * 42);
+                    ctx.lineTo(player.x + Math.cos(angle) * 36, player.y + Math.sin(angle) * 36 + 5);
+                    ctx.lineTo(player.x + Math.cos(angle) * 36, player.y + Math.sin(angle) * 36 - 5);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+
+            // 技能2加速光环
+            if (skill2Active) {
+                ctx.save();
+                const t = performance.now() / 150;
+                ctx.strokeStyle = `rgba(255, 160, 0, ${0.4 + Math.sin(t) * 0.2})`;
+                ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.arc(player.x, player.y, 30, 0, Math.PI * 2); ctx.stroke();
+                ctx.restore();
+            }
+
+            // 绘制玩家子弹
+            if (skill2Triple) {
+                // 分叉子弹橙色拖尾
+                playerBullets.forEach(b => {
+                    ctx.fillStyle = 'rgba(255, 160, 0, 0.5)';
+                    ctx.beginPath(); ctx.arc(b.x, b.y + 8, 5, 0, Math.PI * 2); ctx.fill();
+                    ctx.fillStyle = '#f80';
+                    ctx.beginPath(); ctx.arc(b.x, b.y, 5, 0, Math.PI * 2); ctx.fill();
+                });
+            } else {
+                ctx.fillStyle = '#ff0';
+                playerBullets.forEach(b => {
+                    ctx.beginPath(); ctx.arc(b.x, b.y, 4, 0, Math.PI * 2); ctx.fill();
+                });
+            }
+
+            // 绘制敌机
+            enemies.forEach(e => {
+                const ex = e.x, ey = e.y;
+                ctx.fillStyle = '#8a2a2a';
+                ctx.beginPath(); ctx.moveTo(ex - 5, ey - 2); ctx.lineTo(ex - 30, ey - 18); ctx.lineTo(ex - 25, ey - 12); ctx.lineTo(ex - 5, ey + 2); ctx.closePath(); ctx.fill();
+                ctx.beginPath(); ctx.moveTo(ex + 5, ey - 2); ctx.lineTo(ex + 30, ey - 18); ctx.lineTo(ex + 25, ey - 12); ctx.lineTo(ex + 5, ey + 2); ctx.closePath(); ctx.fill();
+                const eGrad = ctx.createLinearGradient(ex - 10, ey + 22, ex + 10, ey - 22);
+                eGrad.addColorStop(0, '#e03030'); eGrad.addColorStop(0.5, '#aa1f1f'); eGrad.addColorStop(1, '#7a0d0d');
+                ctx.fillStyle = eGrad;
+                ctx.beginPath();
+                ctx.moveTo(ex, ey + 22);
+                ctx.quadraticCurveTo(ex + 12, ey + 5, ex + 10, ey - 18);
+                ctx.lineTo(ex, ey - 12);
+                ctx.lineTo(ex - 10, ey - 18);
+                ctx.quadraticCurveTo(ex - 12, ey + 5, ex, ey + 22);
+                ctx.closePath();
+                ctx.fill();
+                const ecGrad = ctx.createRadialGradient(ex, ey + 5, 1, ex, ey + 5, 6);
+                ecGrad.addColorStop(0, '#ffa0a0'); ecGrad.addColorStop(1, '#802020');
+                ctx.fillStyle = ecGrad;
+                ctx.beginPath(); ctx.ellipse(ex, ey + 5, 4, 6, 0, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#f44';
+                ctx.beginPath(); ctx.arc(ex - 29, ey - 16, 2, 0, Math.PI * 2); ctx.fill();
+                ctx.beginPath(); ctx.arc(ex + 29, ey - 16, 2, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#333';
+                ctx.fillRect(ex - 20, ey - 28, 40, 5);
+                ctx.fillStyle = '#f00';
+                ctx.fillRect(ex - 20, ey - 28, 40 * (e.hp / e.maxHp), 5);
+            });
+
+            // 绘制敌机子弹
+            enemyBullets.forEach(b => {
+                if (b.speed < 0) {
+                    // 反弹子弹 - 青色
+                    ctx.fillStyle = '#0ff';
+                    ctx.beginPath(); ctx.arc(b.x, b.y, 6, 0, Math.PI * 2); ctx.fill();
+                    ctx.fillStyle = 'rgba(0, 255, 255, 0.3)';
+                    ctx.beginPath(); ctx.arc(b.x, b.y, 9, 0, Math.PI * 2); ctx.fill();
+                } else {
+                    ctx.fillStyle = '#f0f';
+                    ctx.beginPath(); ctx.arc(b.x, b.y, 5, 0, Math.PI * 2); ctx.fill();
+                }
+            });
+
+            // 绘制血包
+            healPacks.forEach(hp => {
+                ctx.fillStyle = '#44ff44';
+                ctx.beginPath(); ctx.arc(hp.x, hp.y, 12, 0, Math.PI * 2); ctx.fill();
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            });
+
+            // 绘制技能小球
+            skillOrbs.forEach(orb => {
+                const colors = { rapid: '#ffff00', reflect: '#00ffff', arc: '#ff00ff' };
+                const names = { rapid: '速', reflect: '返', arc: '弧' };
+                // 发光效果
+                ctx.save();
+                ctx.shadowColor = colors[orb.type];
+                ctx.shadowBlur = 15;
+                ctx.fillStyle = colors[orb.type];
+                ctx.beginPath(); ctx.arc(orb.x, orb.y, 14, 0, Math.PI * 2); ctx.fill();
+                ctx.restore();
+                // 文字
+                ctx.fillStyle = '#000';
+                ctx.font = 'bold 12px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(names[orb.type], orb.x, orb.y);
+            });
+
+            // 绘制弧形子弹
+            arcBullets.forEach(ab => {
+                ctx.fillStyle = '#ff00ff';
+                ctx.beginPath(); ctx.arc(ab.x, ab.y, 6, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = 'rgba(255, 0, 255, 0.4)';
+                ctx.beginPath(); ctx.arc(ab.x, ab.y, 10, 0, Math.PI * 2); ctx.fill();
+            });
+
+            // 技能说明
+            if (orbNotice) {
+                ctx.save();
+                const alpha = Math.min(1, orbNotice.life / 0.5);
+                ctx.fillStyle = orbNotice.color.replace(')', `, ${alpha})`).replace('rgb', 'rgba').replace('#', '');
+                // Convert hex to rgba
+                const hex = orbNotice.color;
+                const r = parseInt(hex.slice(1, 3), 16);
+                const g = parseInt(hex.slice(3, 5), 16);
+                const b = parseInt(hex.slice(5, 7), 16);
+                ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
+                ctx.font = 'bold 36px "Courier New", monospace';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.shadowColor = orbNotice.color;
+                ctx.shadowBlur = 25;
+                ctx.fillText(orbNotice.text, 200, 300);
+                ctx.restore();
+            }
+
+            // 难度通知
+            if (diffNotice) {
+                ctx.save();
+                const alpha = Math.min(1, diffNotice.life / 0.5);
+                ctx.fillStyle = `rgba(255, 60, 60, ${alpha})`;
+                ctx.font = 'bold 24px "Courier New", monospace';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.shadowColor = '#f00';
+                ctx.shadowBlur = 20;
+                // 文字截断
+                let text = diffNotice.text;
+                while (ctx.measureText(text).width > 380) {
+                    text = text.slice(0, -1);
+                }
+                ctx.fillText(text, 200, 230);
+                ctx.restore();
+            }
+
+            // 技能通知
+            if (skillNotice) {
+                ctx.save();
+                const alpha = Math.min(1, skillNotice.life / 0.3);
+                const yOffset = (1.2 - skillNotice.life) * 20;
+                ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+                ctx.font = 'bold 28px "Courier New", monospace';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.shadowColor = '#0ff';
+                ctx.shadowBlur = 15;
+                ctx.fillText(skillNotice.text, 200, 260 - yOffset);
+                ctx.restore();
+            }
+
+            // 特效
+            effects.forEach(e => {
+                if (e.type === 'shockwave') {
+                    ctx.save();
+                    ctx.strokeStyle = `rgba(0, 255, 255, ${e.life / 0.6})`;
+                    ctx.lineWidth = 3;
+                    ctx.beginPath(); ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2); ctx.stroke();
+                    ctx.strokeStyle = `rgba(0, 255, 255, ${e.life / 0.6 * 0.5})`;
+                    ctx.lineWidth = 1;
+                    ctx.beginPath(); ctx.arc(e.x, e.y, e.radius * 0.7, 0, Math.PI * 2); ctx.stroke();
+                    ctx.restore();
+                } else if (e.type === 'flash') {
+                    ctx.save();
+                    ctx.fillStyle = `rgba(0, 255, 255, ${e.life / 0.15 * 0.3})`;
+                    ctx.fillRect(0, 0, 400, 600);
+                    ctx.restore();
+                } else if (e.type === 'powerup') {
+                    ctx.save();
+                    const alpha = e.life / 0.5;
+                    ctx.strokeStyle = `rgba(255, 160, 0, ${alpha})`;
+                    ctx.lineWidth = 2;
+                    const r = 30 + (1 - alpha) * 20;
+                    ctx.beginPath(); ctx.arc(e.x, e.y, r, 0, Math.PI * 2); ctx.stroke();
+                    ctx.fillStyle = `rgba(255, 200, 0, ${alpha})`;
+                    ctx.beginPath();
+                    ctx.moveTo(e.x, e.y - r);
+                    ctx.lineTo(e.x - 8, e.y - r + 12);
+                    ctx.lineTo(e.x + 8, e.y - r + 12);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.restore();
+                } else if (e.type === 'smoke') {
+                    ctx.save();
+                    const alpha = e.life / 1.2;
+                    const size = 10 + (1 - alpha) * 8;
+                    ctx.fillStyle = `rgba(80, 80, 80, ${alpha * 0.5})`;
+                    ctx.beginPath();
+                    ctx.arc(e.x, e.y, size, 0, Math.PI * 2);
+                    ctx.fill();
+                    e.x += (Math.random() - 0.5) * 2;
+                    e.y -= 1.5;
+                    ctx.restore();
+                } else if (e.type === 'fire') {
+                    ctx.save();
+                    const alpha = e.life / 0.5;
+                    const size = 6 + (1 - alpha) * 4;
+                    ctx.fillStyle = `rgba(255, ${100 + Math.random() * 100}, 0, ${alpha * 0.8})`;
+                    ctx.beginPath();
+                    ctx.arc(e.x, e.y, size, 0, Math.PI * 2);
+                    ctx.fill();
+                    e.x += (Math.random() - 0.5) * 3;
+                    e.y += 2;
+                    ctx.restore();
+                }
+            });
+
+            // 星空背景
+            ctx.fillStyle = '#fff';
+            for (let i = 0; i < 50; i++) {
+                const x = (i * 73) % 400;
+                const y = ((i * 47) + performance.now() * 0.05 * (i % 3 + 1)) % 600;
+                ctx.fillRect(x, y, 1, 1);
+            }
+        }
+
+        function gameLoop(time) {
+            if (!gameRunning) return;
+            const dt = Math.min((time - lastTime) / 1000, 0.1);
+            lastTime = time;
+
+            update(dt);
+            draw();
+
+            requestAnimationFrame(gameLoop);
+        }
+    </script>
+</body>
+</html>
